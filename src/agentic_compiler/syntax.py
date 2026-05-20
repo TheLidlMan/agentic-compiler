@@ -39,6 +39,12 @@ class AssignStmt(Stmt):
 
 
 @dataclass(frozen=True)
+class IndexAssignStmt(Stmt):
+    target: Index
+    value: Expr
+
+
+@dataclass(frozen=True)
 class PrintStmt(Stmt):
     value: Expr
 
@@ -46,6 +52,16 @@ class PrintStmt(Stmt):
 @dataclass(frozen=True)
 class ReturnStmt(Stmt):
     value: Expr | None
+
+
+@dataclass(frozen=True)
+class BreakStmt(Stmt):
+    pass
+
+
+@dataclass(frozen=True)
+class ContinueStmt(Stmt):
+    pass
 
 
 @dataclass(frozen=True)

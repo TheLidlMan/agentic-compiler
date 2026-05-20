@@ -3,13 +3,16 @@ from __future__ import annotations
 from agentic_compiler.syntax import (
     AssignStmt,
     Binary,
+    BreakStmt,
     Call,
+    ContinueStmt,
     Expr,
     ExprStmt,
     FnStmt,
     ForStmt,
     IfStmt,
     Index,
+    IndexAssignStmt,
     LetStmt,
     ListExpr,
     Literal,
@@ -40,7 +43,9 @@ def py_type(type_name: TypeName) -> str:
 
 def emit(program: Program) -> str:
     generator = Generator()
-    for statement in program.body:
+    functions = [statement for statement in program.body if isinstance(statement, FnStmt)]
+    top_level = [statement for statement in program.body if not isinstance(statement, FnStmt)]
+    for statement in functions + top_level:
         generator.stmt(statement)
     return "\n".join(generator.lines) + "\n"
 
@@ -66,6 +71,8 @@ class Generator:
             self.line(f"{statement.name} = {self.expr(statement.value)}")
         elif isinstance(statement, AssignStmt):
             self.line(f"{statement.name} = {self.expr(statement.value)}")
+        elif isinstance(statement, IndexAssignStmt):
+            self.line(f"{self.expr(statement.target)} = {self.expr(statement.value)}")
         elif isinstance(statement, PrintStmt):
             self.line(f"print({self.expr(statement.value)})")
         elif isinstance(statement, ReturnStmt):
@@ -73,6 +80,10 @@ class Generator:
                 self.line("return")
             else:
                 self.line(f"return {self.expr(statement.value)}")
+        elif isinstance(statement, BreakStmt):
+            self.line("break")
+        elif isinstance(statement, ContinueStmt):
+            self.line("continue")
         elif isinstance(statement, IfStmt):
             self.line(f"if {self.expr(statement.condition)}:")
             self.block(statement.then_body)
@@ -107,14 +118,16 @@ class Generator:
             return "[" + ", ".join(self.expr(item) for item in expression.items) + "]"
         if isinstance(expression, Unary):
             prefix = "not " if expression.op == "!" else "-"
-            return prefix + self.expr(expression.right)
+            return f"({prefix}{self.expr(expression.right)})"
         if isinstance(expression, Binary):
             left = self.expr(expression.left)
             operator = self.op(expression.op)
             right = self.expr(expression.right)
-            return f"{left} {operator} {right}"
+            return f"({left} {operator} {right})"
         if isinstance(expression, Call):
             args = ", ".join(self.expr(arg) for arg in expression.args)
+            if expression.callee == "range":
+                return f"list(range({args}))"
             return f"{expression.callee}({args})"
         if isinstance(expression, Index):
             return f"{self.expr(expression.value)}[{self.expr(expression.index)}]"
@@ -122,4 +135,4 @@ class Generator:
 
     @staticmethod
     def op(operator: str) -> str:
-        return {"&&": "and", "||": "or"}.get(operator, operator)
+        return {"&&": "and", "||": "or", "/": "//"}.get(operator, operator)

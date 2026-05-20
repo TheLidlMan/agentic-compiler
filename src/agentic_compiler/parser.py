@@ -4,13 +4,16 @@ from agentic_compiler.errors import CompileError, Diagnostic
 from agentic_compiler.syntax import (
     AssignStmt,
     Binary,
+    BreakStmt,
     Call,
+    ContinueStmt,
     Expr,
     ExprStmt,
     FnStmt,
     ForStmt,
     IfStmt,
     Index,
+    IndexAssignStmt,
     LetStmt,
     ListExpr,
     Literal,
@@ -76,9 +79,13 @@ class Parser:
         if self.match(TokenKind.FN):
             return self.fn()
         if self.match(TokenKind.RETURN):
-            if self.check(TokenKind.RBRACE):
+            if self.check(TokenKind.RBRACE) or self.check(TokenKind.EOF):
                 return ReturnStmt(None)
             return ReturnStmt(self.expr())
+        if self.match(TokenKind.BREAK):
+            return BreakStmt()
+        if self.match(TokenKind.CONTINUE):
+            return ContinueStmt()
         if self.match(TokenKind.IF):
             return self.if_stmt()
         if self.match(TokenKind.WHILE):
@@ -92,11 +99,18 @@ class Parser:
             value = self.expr()
             self.expect(TokenKind.RPAREN, "Expected ')' after print value.")
             return PrintStmt(value)
-        if self.check(TokenKind.IDENT) and self.tokens[self.pos + 1].kind == TokenKind.EQUAL:
-            name = self.adv().lexeme
-            self.adv()
-            return AssignStmt(name, self.expr())
-        return ExprStmt(self.expr())
+        expression = self.expr()
+        if self.match(TokenKind.EQUAL):
+            value = self.expr()
+            if isinstance(expression, Name):
+                return AssignStmt(expression.name, value)
+            if isinstance(expression, Index):
+                return IndexAssignStmt(expression, value)
+            token = self.prev()
+            raise CompileError(
+                [Diagnostic("AC113", "Invalid assignment target.", token.line, token.column)]
+            )
+        return ExprStmt(expression)
 
     def declaration(self, *, mutable: bool) -> LetStmt:
         name = self.expect(TokenKind.IDENT, "Expected variable name.").lexeme
@@ -143,7 +157,10 @@ class Parser:
         then_body = self.block()
         else_body: list[Stmt] = []
         if self.match(TokenKind.ELSE):
-            else_body = self.block()
+            if self.match(TokenKind.IF):
+                else_body = [self.if_stmt()]
+            else:
+                else_body = self.block()
         return IfStmt(condition, then_body, else_body)
 
     def expr(self) -> Expr:

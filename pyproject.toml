@@ -4,8 +4,8 @@ build-backend = "hatchling.build"
 
 [project]
 name = "agentic-compiler"
-version = "0.2.0"
-description = "A tiny typed programming language compiler that emits readable Python."
+version = "0.3.0"
+description = "A tiny typed programming language compiler with Python and three-address IR backends."
 readme = "README.md"
 requires-python = ">=3.10"
 license = "MIT"
@@ -28,7 +28,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8.0", "ruff>=0.5", "mypy>=1.10"]
+dev = ["pytest>=8.0", "ruff>=0.5", "mypy>=1.10", "build>=1.2"]
 
 [project.scripts]
 agentic-compile = "agentic_compiler.cli:app"

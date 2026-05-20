@@ -10,6 +10,7 @@ from agentic_compiler.errors import CompileError, Diagnostic
 from agentic_compiler.lexer import tokenize
 from agentic_compiler.parser import parse_tokens
 from agentic_compiler.syntax import Program
+from agentic_compiler.threeaddr import IRRunResult, emit_ir, run_ir
 from agentic_compiler.typechecker import check_program
 
 Status = Literal["passed", "failed"]
@@ -65,7 +66,7 @@ def run_source(source: str, *, filename: str = "<string>") -> RunResult:
         return RunResult("failed", diagnostics=compiled.diagnostics)
     stdout = io.StringIO()
     safe_globals: dict[str, object] = {
-        "__builtins__": {"print": print, "len": len, "str": str, "range": range}
+        "__builtins__": {"print": print, "len": len, "str": str, "range": range, "list": list}
     }
     try:
         with contextlib.redirect_stdout(stdout):
@@ -73,6 +74,23 @@ def run_source(source: str, *, filename: str = "<string>") -> RunResult:
     except Exception as exc:  # pragma: no cover - defensive runtime wrapper
         return RunResult("failed", stdout.getvalue(), diagnostics=[Diagnostic("AC300", str(exc))])
     return RunResult("passed", stdout.getvalue())
+
+
+def emit_ir_source(source: str, *, filename: str = "<string>") -> str:
+    _ = filename
+    program = parse_source(source)
+    diagnostics = check_program(program)
+    if diagnostics:
+        raise CompileError(diagnostics)
+    return emit_ir(program)
+
+
+def run_ir_source(source: str, *, filename: str = "<string>") -> IRRunResult:
+    try:
+        ir_source = emit_ir_source(source, filename=filename)
+    except CompileError as exc:
+        return IRRunResult("failed", diagnostics=exc.diagnostics)
+    return run_ir(ir_source)
 
 
 class AgenticCompiler:

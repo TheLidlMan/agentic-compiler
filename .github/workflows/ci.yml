@@ -21,6 +21,12 @@ jobs:
       - name: Ruff
         run: ruff check .
       - name: Mypy
-        run: mypy src/agentic_compiler
+        run: mypy src/agentic_compiler --strict
       - name: Tests
         run: pytest -q
+      - name: CLI smoke
+        run: |
+          agentic-compile run examples/factorial.ag
+          agentic-compile ir examples/loops.ag
+      - name: Build
+        run: python -m build

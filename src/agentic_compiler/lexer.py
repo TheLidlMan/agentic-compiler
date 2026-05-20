@@ -8,6 +8,8 @@ KEYWORDS = {
     "var": TokenKind.VAR,
     "fn": TokenKind.FN,
     "return": TokenKind.RETURN,
+    "break": TokenKind.BREAK,
+    "continue": TokenKind.CONTINUE,
     "if": TokenKind.IF,
     "else": TokenKind.ELSE,
     "while": TokenKind.WHILE,

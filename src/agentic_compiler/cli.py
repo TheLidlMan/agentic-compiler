@@ -5,7 +5,14 @@ from pathlib import Path
 import typer
 from rich.console import Console
 
-from agentic_compiler import check_source, compile_source, run_source, tokenize
+from agentic_compiler import (
+    check_source,
+    compile_source,
+    emit_ir_source,
+    run_ir_source,
+    run_source,
+    tokenize,
+)
 from agentic_compiler.errors import CompileError, Diagnostic
 
 app = typer.Typer(help="Agentic Compiler: compile a tiny typed language to Python.")
@@ -47,6 +54,25 @@ def compile(file: Path, out: Path = typer.Option(..., "--out", "-o")) -> None:
 @app.command()
 def run(file: Path) -> None:
     result = run_source(read(file), filename=str(file))
+    if result.stdout:
+        console.print(result.stdout, end="")
+    if result.status == "failed":
+        show(result.diagnostics)
+        raise typer.Exit(1)
+
+
+@app.command()
+def ir(file: Path) -> None:
+    try:
+        console.print(emit_ir_source(read(file), filename=str(file)), end="")
+    except CompileError as exc:
+        show(exc.diagnostics)
+        raise typer.Exit(1) from None
+
+
+@app.command("run-ir")
+def run_ir_cmd(file: Path) -> None:
+    result = run_ir_source(read(file), filename=str(file))
     if result.stdout:
         console.print(result.stdout, end="")
     if result.status == "failed":

@@ -15,6 +15,8 @@ class TokenKind(Enum):
     VAR = auto()
     FN = auto()
     RETURN = auto()
+    BREAK = auto()
+    CONTINUE = auto()
     IF = auto()
     ELSE = auto()
     WHILE = auto()

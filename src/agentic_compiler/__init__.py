@@ -4,7 +4,9 @@ from agentic_compiler.compiler import (
     RunResult,
     check_source,
     compile_source,
+    emit_ir_source,
     parse_source,
+    run_ir_source,
     run_source,
 )
 from agentic_compiler.lexer import tokenize
@@ -15,7 +17,9 @@ __all__ = [
     "RunResult",
     "check_source",
     "compile_source",
+    "emit_ir_source",
     "parse_source",
+    "run_ir_source",
     "run_source",
     "tokenize",
 ]
