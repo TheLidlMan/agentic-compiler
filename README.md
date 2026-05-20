@@ -1,70 +1,145 @@
 # Agentic Compiler
 
-Agentic Compiler turns a high-level goal into a deterministic bundle that agents can execute and humans can review.
+Agentic Compiler is a tiny typed programming language compiler. It lexes, parses, type-checks, and emits readable Python code, then can run the generated program in a restricted execution environment.
 
-It is not another chat wrapper. It treats agent work like a compiler pipeline:
+This is not an agent-plan artifact generator. It is a real compiler pipeline for a small language.
 
-1. **Parse** the goal into a normalized intent.
-2. **Plan** small agent tasks.
-3. **Review** the plan before work starts.
-4. **Emit** artifacts agents can run from.
+## Features
 
-The default pipeline is deterministic and local. LLM adapters can be added without changing the artifact contract.
+- Lexer with comments, strings, integers, booleans, identifiers, and operators
+- Recursive descent parser with Pratt-style expression precedence
+- AST dataclasses for statements and expressions
+- Static checks for variables, mutability, function calls, lists, returns, and operators
+- Python code generator
+- CLI: `check`, `compile`, `run`, `tokens`, `ast`, `repl`
+- Public API: `tokenize`, `parse_source`, `check_source`, `compile_source`, `run_source`
+- Tested with pytest, ruff, and strict mypy
 
 ## Install
 
 ```bash
-pip install agentic-compiler
-```
-
-From source:
-
-```bash
-git clone https://github.com/TheLidlMan/agentic-compiler.git
-cd agentic-compiler
-pip install -e ".[dev]"
+pip install -e .[dev]
 ```
 
 ## Quick start
 
-```bash
-agentic-compile compile "Build a tiny REST API with health checks" --project demo-api --out build/demo-api
-agentic-compile validate build/demo-api
+Create `main.ag`:
+
+```agentic
+fn fact(n: Int) -> Int {
+  if n <= 1 {
+    return 1
+  } else {
+    return n * fact(n - 1)
+  }
+}
+
+print(fact(5))
 ```
 
-Output:
+Run it:
 
-- `PLAN.md` - human-readable build plan
-- `CHECKLIST.md` - quality gate checklist
-- `AGENT_TASKS.yaml` - machine-readable task list
+```bash
+agentic-compile run main.ag
+# 120
+```
+
+Compile it to Python:
+
+```bash
+agentic-compile compile main.ag --out main.py
+python main.py
+```
+
+## Language overview
+
+### Bindings
+
+`let` creates an immutable binding. `var` creates a mutable binding.
+
+```agentic
+let answer: Int = 42
+var total: Int = 0
+total = total + answer
+```
+
+### Types
+
+Supported types:
+
+- `Int`
+- `Bool`
+- `String`
+- `Void` for functions that do not return a value
+- `List[T]`, for example `List[Int]`
+
+Empty lists require an annotation:
+
+```agentic
+let xs: List[Int] = []
+```
+
+### Functions
+
+```agentic
+fn add(a: Int, b: Int) -> Int {
+  return a + b
+}
+
+print(add(2, 3))
+```
+
+### Control flow
+
+```agentic
+var i: Int = 0
+while i < 3 {
+  print(i)
+  i = i + 1
+}
+
+for item in [1, 2, 3] {
+  print(item)
+}
+```
+
+### Built-ins
+
+- `print(value)` as a statement
+- `len(list)` returns `Int`
+- `str(value)` returns `String`
+
+## CLI
+
+```bash
+agentic-compile check main.ag
+agentic-compile compile main.ag --out main.py
+agentic-compile run main.ag
+agentic-compile tokens main.ag
+agentic-compile ast main.ag
+agentic-compile repl
+```
 
 ## Python API
 
 ```python
-from agentic_compiler import AgenticCompiler, CompilerConfig
+from agentic_compiler import compile_source, run_source
 
-compiler = AgenticCompiler(CompilerConfig(project_name="demo-api"))
-result = compiler.compile("Build a tiny REST API with health checks")
-result.write_to("build/demo-api")
+compiled = compile_source('print(1 + 2)')
+print(compiled.python_source)
+
+result = run_source('print(1 + 2)')
+assert result.stdout == '3\n'
 ```
-
-## Why this exists
-
-Agent-generated work gets messy when plans are implicit. This project makes the plan explicit, typed, testable, and reviewable before agents start spraying code around.
 
 ## Development
 
 ```bash
-pip install -e ".[dev]"
-pytest -q
-ruff check .
-mypy src/agentic_compiler
+python -m pytest -q
+python -m ruff check .
+python -m mypy src/agentic_compiler --strict
 ```
 
 ## Status
 
-Alpha. Useful today as a local deterministic compiler for agent task bundles. The next obvious step is adding provider adapters for LLM-backed parse and review passes.
-
-## License
-
-MIT
+Alpha. The compiler is deliberately small, but the pipeline is real: source text becomes tokens, AST, checked semantics, generated Python, and optionally execution output.

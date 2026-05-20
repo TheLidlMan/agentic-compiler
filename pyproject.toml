@@ -4,13 +4,13 @@ build-backend = "hatchling.build"
 
 [project]
 name = "agentic-compiler"
-version = "0.1.0"
-description = "A deterministic compiler pipeline for agent-produced plans, checks, and artifacts."
+version = "0.2.0"
+description = "A tiny typed programming language compiler that emits readable Python."
 readme = "README.md"
 requires-python = ">=3.10"
 license = "MIT"
 authors = [{name = "Samuel Matthews"}]
-keywords = ["agents", "compiler", "automation", "llm", "planning"]
+keywords = ["compiler", "code-generation", "language", "python", "type-checker"]
 classifiers = [
   "Development Status :: 3 - Alpha",
   "Intended Audience :: Developers",
@@ -20,16 +20,15 @@ classifiers = [
   "Programming Language :: Python :: 3.11",
   "Programming Language :: Python :: 3.12",
   "Topic :: Software Development :: Code Generators",
+  "Topic :: Software Development :: Compilers",
 ]
 dependencies = [
   "typer>=0.12",
-  "pydantic>=2.7",
   "rich>=13.7",
-  "pyyaml>=6.0",
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8.0", "ruff>=0.5", "mypy>=1.10", "types-PyYAML>=6.0"]
+dev = ["pytest>=8.0", "ruff>=0.5", "mypy>=1.10"]
 
 [project.scripts]
 agentic-compile = "agentic_compiler.cli:app"

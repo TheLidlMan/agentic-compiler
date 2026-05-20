@@ -1,5 +1,3 @@
-"""Command-line interface for Agentic Compiler."""
-
 from __future__ import annotations
 
 from pathlib import Path
@@ -7,49 +5,80 @@ from pathlib import Path
 import typer
 from rich.console import Console
 
-from agentic_compiler.compiler import AgenticCompiler, CompilerConfig
-from agentic_compiler.models import CompileStatus
+from agentic_compiler import check_source, compile_source, run_source, tokenize
+from agentic_compiler.errors import CompileError, Diagnostic
 
-app = typer.Typer(help="Compile high-level agent goals into reviewable execution artifacts.")
+app = typer.Typer(help="Agentic Compiler: compile a tiny typed language to Python.")
 console = Console()
 
 
-@app.command()
-def compile(
-    goal: str = typer.Argument(..., help="High-level goal to compile."),
-    project: str = typer.Option("agentic-project", "--project", "-p", help="Project name."),
-    out: Path = typer.Option(
-        Path("agentic-build"),
-        "--out",
-        "-o",
-        help="Output directory.",
-    ),
-) -> None:
-    """Compile a goal into PLAN.md, CHECKLIST.md, and AGENT_TASKS.yaml."""
+def read(path: Path) -> str:
+    return path.read_text(encoding="utf-8")
 
-    compiler = AgenticCompiler(CompilerConfig(project_name=project))
-    result = compiler.compile(goal)
-    if result.status != CompileStatus.PASSED:
-        for diagnostic in result.diagnostics:
-            console.print(f"[{diagnostic.severity}] {diagnostic.code}: {diagnostic.message}")
-        raise typer.Exit(code=1)
-    written = result.write_to(out)
-    console.print(f"Compiled {project}: wrote {len(written)} artifacts to {out}")
+
+def show(diagnostics: list[Diagnostic]) -> None:
+    for diagnostic in diagnostics:
+        console.print(diagnostic.render())
 
 
 @app.command()
-def validate(
-    path: Path = typer.Argument(..., help="Directory containing compiler artifacts."),
-) -> None:
-    """Validate a generated artifact bundle."""
-
-    required = ["PLAN.md", "CHECKLIST.md", "AGENT_TASKS.yaml"]
-    missing = [name for name in required if not (path / name).exists()]
-    if missing:
-        console.print(f"Invalid bundle. Missing: {', '.join(missing)}")
-        raise typer.Exit(code=1)
-    console.print(f"Bundle at {path} is valid")
+def check(file: Path) -> None:
+    result = check_source(read(file), filename=str(file))
+    if result.status == "failed":
+        show(result.diagnostics)
+        raise typer.Exit(1)
+    console.print("OK")
 
 
-if __name__ == "__main__":
-    app()
+@app.command()
+def compile(file: Path, out: Path = typer.Option(..., "--out", "-o")) -> None:
+    try:
+        result = compile_source(read(file), filename=str(file))
+    except CompileError as exc:
+        show(exc.diagnostics)
+        raise typer.Exit(1) from None
+    if result.status == "failed":
+        show(result.diagnostics)
+        raise typer.Exit(1)
+    out.write_text(result.python_source or "", encoding="utf-8")
+    console.print(f"Wrote {out}")
+
+
+@app.command()
+def run(file: Path) -> None:
+    result = run_source(read(file), filename=str(file))
+    if result.stdout:
+        console.print(result.stdout, end="")
+    if result.status == "failed":
+        show(result.diagnostics)
+        raise typer.Exit(1)
+
+
+@app.command()
+def tokens(file: Path) -> None:
+    for token in tokenize(read(file)):
+        console.print(f"{token.line}:{token.column} {token.kind.name} {token.lexeme!r}")
+
+
+@app.command("ast")
+def ast_cmd(file: Path) -> None:
+    try:
+        result = compile_source(read(file), filename=str(file))
+    except CompileError as exc:
+        show(exc.diagnostics)
+        raise typer.Exit(1) from None
+    console.print(repr(result.ast))
+
+
+@app.command()
+def repl() -> None:
+    console.print("Agentic Compiler REPL. :quit to exit.")
+    while True:
+        line = typer.prompt("ag")
+        if line in {":q", ":quit"}:
+            break
+        result = run_source(line)
+        if result.stdout:
+            console.print(result.stdout, end="")
+        if result.status == "failed":
+            show(result.diagnostics)

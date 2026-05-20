@@ -3,34 +3,36 @@ from typer.testing import CliRunner
 from agentic_compiler.cli import app
 
 
-def test_cli_compile_writes_output(tmp_path):
+def test_cli_check_compile_and_run(tmp_path):
+    source = tmp_path / 'main.ag'
+    output = tmp_path / 'main.py'
+    source.write_text('fn add(a: Int, b: Int) -> Int { return a + b } print(add(20, 22))')
     runner = CliRunner()
 
-    result = runner.invoke(
-        app,
-        [
-            "compile",
-            "Build a notes app with sync",
-            "--project",
-            "notes",
-            "--out",
-            str(tmp_path),
-        ],
-    )
+    check = runner.invoke(app, ['check', str(source)])
+    assert check.exit_code == 0
+    assert 'OK' in check.output
 
-    assert result.exit_code == 0
-    assert "Compiled notes" in result.output
-    assert (tmp_path / "PLAN.md").exists()
-    assert (tmp_path / "CHECKLIST.md").exists()
-    assert (tmp_path / "AGENT_TASKS.yaml").exists()
+    compiled = runner.invoke(app, ['compile', str(source), '--out', str(output)])
+    assert compiled.exit_code == 0
+    assert output.exists()
+    assert 'def add' in output.read_text()
+
+    run = runner.invoke(app, ['run', str(source)])
+    assert run.exit_code == 0
+    assert '42' in run.output
 
 
-def test_cli_validate_accepts_generated_bundle(tmp_path):
+def test_cli_tokens_and_ast(tmp_path):
+    source = tmp_path / 'main.ag'
+    source.write_text('let x: Int = 1 + 2 print(x)')
     runner = CliRunner()
-    compile_result = runner.invoke(app, ["compile", "Build search", "--out", str(tmp_path)])
-    assert compile_result.exit_code == 0
 
-    validate_result = runner.invoke(app, ["validate", str(tmp_path)])
+    tokens = runner.invoke(app, ['tokens', str(source)])
+    assert tokens.exit_code == 0
+    assert 'LET' in tokens.output
+    assert 'PRINT' in tokens.output
 
-    assert validate_result.exit_code == 0
-    assert "valid" in validate_result.output.lower()
+    tree = runner.invoke(app, ['ast', str(source)])
+    assert tree.exit_code == 0
+    assert 'LetStmt' in tree.output

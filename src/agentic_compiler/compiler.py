@@ -1,70 +1,80 @@
-"""High-level compiler orchestration."""
-
 from __future__ import annotations
 
-from pydantic import BaseModel, Field
+import contextlib
+import io
+from dataclasses import dataclass, field
+from typing import Literal
 
-from agentic_compiler.models import CompileResult, CompileStatus, Diagnostic, StageResult
-from agentic_compiler.passes import (
-    CompileContext,
-    CompilerPass,
-    EmitPass,
-    ParsePass,
-    PlanPass,
-    ReviewPass,
-)
+from agentic_compiler.codegen import emit
+from agentic_compiler.errors import CompileError, Diagnostic
+from agentic_compiler.lexer import tokenize
+from agentic_compiler.parser import parse_tokens
+from agentic_compiler.syntax import Program
+from agentic_compiler.typechecker import check_program
+
+Status = Literal["passed", "failed"]
 
 
-class CompilerConfig(BaseModel):
-    """Configuration for an AgenticCompiler instance."""
+@dataclass
+class CompileResult:
+    status: Status
+    python_source: str | None = None
+    diagnostics: list[Diagnostic] = field(default_factory=list)
+    ast: Program | None = None
 
-    project_name: str = "agentic-project"
-    stop_on_failure: bool = True
-    passes: list[str] = Field(default_factory=lambda: ["parse", "plan", "review", "emit"])
+
+@dataclass
+class RunResult:
+    status: Status
+    stdout: str = ""
+    stderr: str = ""
+    diagnostics: list[Diagnostic] = field(default_factory=list)
+
+
+def parse_source(source: str) -> Program:
+    return parse_tokens(tokenize(source))
+
+
+def check_source(source: str, *, filename: str = "<string>") -> CompileResult:
+    _ = filename
+    try:
+        program = parse_source(source)
+    except CompileError as exc:
+        return CompileResult("failed", diagnostics=exc.diagnostics)
+    diagnostics = check_program(program)
+    if diagnostics:
+        return CompileResult("failed", diagnostics=diagnostics, ast=program)
+    return CompileResult("passed", diagnostics=diagnostics, ast=program)
+
+
+def compile_source(source: str, *, filename: str = "<string>") -> CompileResult:
+    _ = filename
+    program = parse_source(source)
+    diagnostics = check_program(program)
+    if diagnostics:
+        return CompileResult("failed", diagnostics=diagnostics, ast=program)
+    return CompileResult("passed", emit(program), [], program)
+
+
+def run_source(source: str, *, filename: str = "<string>") -> RunResult:
+    try:
+        compiled = compile_source(source, filename=filename)
+    except CompileError as exc:
+        return RunResult("failed", diagnostics=exc.diagnostics)
+    if compiled.status == "failed":
+        return RunResult("failed", diagnostics=compiled.diagnostics)
+    stdout = io.StringIO()
+    safe_globals: dict[str, object] = {
+        "__builtins__": {"print": print, "len": len, "str": str, "range": range}
+    }
+    try:
+        with contextlib.redirect_stdout(stdout):
+            exec(compiled.python_source or "", safe_globals, safe_globals)
+    except Exception as exc:  # pragma: no cover - defensive runtime wrapper
+        return RunResult("failed", stdout.getvalue(), diagnostics=[Diagnostic("AC300", str(exc))])
+    return RunResult("passed", stdout.getvalue())
 
 
 class AgenticCompiler:
-    """Compile a high-level goal into reviewed agent execution artifacts."""
-
-    def __init__(self, config: CompilerConfig | None = None) -> None:
-        self.config = config or CompilerConfig()
-        available: dict[str, CompilerPass] = {
-            "parse": ParsePass(),
-            "plan": PlanPass(),
-            "review": ReviewPass(),
-            "emit": EmitPass(),
-        }
-        self._passes = [available[name] for name in self.config.passes]
-
-    def compile(self, goal: str) -> CompileResult:
-        """Run all compiler passes for a goal."""
-
-        context = CompileContext(project_name=self.config.project_name, raw_goal=goal)
-        stages: list[StageResult] = []
-        diagnostics: list[Diagnostic] = []
-
-        for compiler_pass in self._passes:
-            result = compiler_pass.run(context)
-            stages.append(result)
-            diagnostics.extend(result.diagnostics)
-            if result.status == CompileStatus.FAILED and self.config.stop_on_failure:
-                return CompileResult(
-                    project_name=self.config.project_name,
-                    status=CompileStatus.FAILED,
-                    stages=stages,
-                    artifacts=[],
-                    diagnostics=diagnostics,
-                )
-
-        status = (
-            CompileStatus.FAILED
-            if any(stage.status == CompileStatus.FAILED for stage in stages)
-            else CompileStatus.PASSED
-        )
-        return CompileResult(
-            project_name=self.config.project_name,
-            status=status,
-            stages=stages,
-            artifacts=context.artifacts if status == CompileStatus.PASSED else [],
-            diagnostics=diagnostics,
-        )
+    def compile(self, source: str) -> CompileResult:
+        return compile_source(source)
